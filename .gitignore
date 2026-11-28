@@ -1,0 +1,13 @@
+﻿.venv/
+data_store/
+mounts/
+__pycache__/
+.pytest_cache/
+*.sqlite*
+*.db
+scratch/
+worktrees/
+workbench/node_modules/
+workbench/dist/
+workbench/*.tsbuildinfo
+.env

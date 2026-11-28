@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "proposal",
+  "type": "object",
+  "properties": {
+    "proposal_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$"
+    },
+    "kind": {
+      "enum": [
+        "claim_revision",
+        "source_pointer",
+        "episode",
+        "negative_result",
+        "skill_patch",
+        "lineage_link"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    },
+    "markdown": {
+      "type": "string"
+    },
+    "base_commit": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40,64}$"
+    },
+    "proposal_digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "status": {
+      "enum": [
+        "DRAFT",
+        "L1_CHECKED",
+        "REVIEWED",
+        "REJECTED",
+        "APPROVED",
+        "APPLIED",
+        "REVERTED",
+        "STALE"
+      ]
+    }
+  },
+  "required": [
+    "proposal_id",
+    "kind",
+    "payload",
+    "markdown",
+    "base_commit",
+    "proposal_digest",
+    "status"
+  ],
+  "additionalProperties": false
+}

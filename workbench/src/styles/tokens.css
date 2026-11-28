@@ -1,0 +1,124 @@
+:root {
+  /* Authentic Anthropic Claude / Claude Science warm-paper editorial palette */
+  --bg-canvas: #faf9f5;
+  --bg-sidebar: #f5f4ef;
+  --bg-surface: #ffffff;
+  --bg-user-bubble: #f0eee6;
+  --bg-muted: #eeece3;
+  --bg-hover: #eae8df;
+
+  --ink-primary: #141413;
+  --ink-secondary: #6b6a64;
+  --ink-tertiary: #939188;
+
+  --border-subtle: #e8e6dc;
+  --border-strong: #dddad0;
+
+  /* Anthropic Terracotta Coral Accent — brand mark, Send button & subtle active cue */
+  --accent: #d97757;
+  --accent-hover: #c56546;
+  --accent-tint: #fdf2ee;
+  --accent-border: #efc7b8;
+
+  /* Muted warm editorial status colors (zero neon/harsh primary blues) */
+  --state-draft-bg: #f3f1ea;
+  --state-draft-ink: #5a5953;
+  --state-draft-border: #d5d2c7;
+
+  --state-submitted-bg: #fbf3e6;
+  --state-submitted-ink: #9e6320;
+  --state-submitted-border: #ebd1a7;
+
+  --state-reconcile-bg: #fdf2d6;
+  --state-reconcile-ink: #8a500c;
+  --state-reconcile-border: #e1b85b;
+
+  --state-accepted-bg: #edf3eb;
+  --state-accepted-ink: #4a6b46;
+  --state-accepted-border: #b8cfb4;
+
+  --state-drifted-bg: #faede9;
+  --state-drifted-ink: #a84232;
+  --state-drifted-border: #e7bdb5;
+
+  --qc-pass-bg: #edf3eb;
+  --qc-pass-ink: #4a6b46;
+  --qc-fail-bg: #faede9;
+  --qc-fail-ink: #a84232;
+
+  /* Claude dual-script typography: editorial serif for AI reasoning, clean sans for UI, tabular mono for metrics */
+  --font-serif: "Source Serif 4", "Noto Serif SC", "Georgia", "Songti SC", "SimSun", serif;
+  --font-sans: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-composer: 18px;
+
+  --shadow-card: 0 1px 2px rgba(20, 20, 19, 0.04);
+  --shadow-composer: 0 2px 12px rgba(20, 20, 19, 0.06), 0 0 0 1px var(--border-subtle);
+  --shadow-drawer: -8px 0 28px rgba(20, 20, 19, 0.08);
+  --shadow-modal: 0 16px 40px rgba(20, 20, 19, 0.14);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #f3d7cd;
+  color: var(--ink-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.serif-prose {
+  font-family: var(--font-serif);
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #dad7cc;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #bfbcb0;
+}
