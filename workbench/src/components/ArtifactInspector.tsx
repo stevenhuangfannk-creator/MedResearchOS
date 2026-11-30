@@ -16,7 +16,11 @@ import {
 import { ArtifactItem, BranchSnapshot, ProposalLink, QCAssessment } from "../types/v15";
 import { RecordStateBadge } from "./StateBadges";
 
+import { MetricStrip } from "./LiveRun";
+
 interface Props {
+  onAudit: () => void;
+  liveMode: boolean;
   snapshot: BranchSnapshot;
   selectedArtifact: ArtifactItem | null;
   onSelectArtifact: (id: string) => void;
@@ -33,7 +37,7 @@ export function ArtifactInspector({
   snapshot,
   selectedArtifact,
   onSelectArtifact,
-  onClosePanel,
+  onClosePanel, onAudit, liveMode,
   onPrepareProposal,
   onAdoptClaimUpdate,
   onOpenWetReadout,
@@ -68,6 +72,7 @@ export function ArtifactInspector({
         <button type="button" className="icon-btn panel-close-float" onClick={onClosePanel} aria-label="收起右侧面板">
           <PanelRightClose size={16} />
         </button>
+        <button type="button" className="btn-subtle btn-sm" onClick={onAudit}>送检红队盲审</button>
         <div className="empty-card">
           <Layers size={20} />
           <h3>右侧工作区暂无选中产物</h3>
@@ -79,6 +84,9 @@ export function ArtifactInspector({
     );
   }
 
+  const prior = [...snapshot.artifacts].reverse().find(a => a.created_seq < selectedArtifact.created_seq &&
+    (a.artifact_id === selectedArtifact.parent_artifact_id || (a.provenance.workflow &&
+     a.provenance.workflow === selectedArtifact.provenance.workflow && a.provenance.dataset_digest === selectedArtifact.provenance.dataset_digest)));
   const effectiveState = selectedArtifact.record_state;
   const driftedRef = snapshot.claim_refs.find((r) => r.upstream_changed);
 
@@ -86,6 +94,7 @@ export function ArtifactInspector({
     <aside className="pane-right" aria-label="右侧产物与证据面板">
       <div className="pane-right-header">
         <div className="pane-right-top-row">
+          <button type="button" className="btn-subtle btn-sm" onClick={onAudit}>送检红队盲审</button>
           <div className="artifact-switcher">
             {snapshot.artifacts.map((art) => (
               <button
@@ -153,6 +162,10 @@ export function ArtifactInspector({
       </div>
 
       <div className="pane-right-body">
+        {selectedArtifact.provenance.metrics && <section>
+          <h3>数值溯源雷达</h3><MetricStrip metrics={selectedArtifact.provenance.metrics}
+            previous={prior?.provenance.metrics} tier={selectedArtifact.provenance.tier}/>
+        </section>}
         {reconcileLink && (
           <div className="alert-banner alert-reconcile">
             <AlertCircle size={15} />
@@ -357,7 +370,7 @@ export function ArtifactInspector({
       </div>
 
       <footer className="pane-right-footer">
-        {effectiveState === "accepted" ? (
+        {liveMode && !openBreakpoint ? <span className="footer-hint">工作区产物 · {selectedArtifact.provenance.level ?? "observation"}</span> : effectiveState === "accepted" ? (
           <div className="footer-accepted">
             <CheckCircle2 size={15} />
             <span>
@@ -373,6 +386,7 @@ export function ArtifactInspector({
             <button
               type="button"
               className="btn-subtle"
+              hidden={liveMode}
               onClick={() => onPrepareProposal(selectedArtifact, "claim_revision")}
             >
               冻结快照送审

@@ -7,7 +7,8 @@ from .config import ResearchOSConfig, assert_safe_write_path
 from .context_uri import ContextRouter
 from .runner import ResearchRunner
 from .store import CoreWriter
-from .workspace_db import WorkspaceDB
+from .v3_runtime import LiveWorkspaceDB, V3RuntimeManager
+from .v3_vault import InputsVault
 
 
 class ResearchDaemon:
@@ -30,16 +31,20 @@ class ResearchDaemon:
         try:
             self.writer = CoreWriter(self.config)
             self.index = self.writer.index
-            self.workspace = WorkspaceDB(self.config.workspace_db_path)
+            self.workspace = LiveWorkspaceDB(self.config.workspace_db_path)
             self.blobs = BlobStore(self.config.blobs_dir, self.workspace)
             self.context = ContextRouter(self.config, self.writer, self.index)
             self.runner = ResearchRunner(self.config, self.writer, self.index)
             self.runner.recover_inflight()
+            self.vault = InputsVault(self.config.inputs_vault_dir, self.config.run_spool_dir)
+            self.v3_runtime = V3RuntimeManager(self)
         except BaseException:
             self.close()
             raise
 
     def close(self):
+        if hasattr(self, "v3_runtime"):
+            self.v3_runtime.close()
         self.owner.close()
 
     async def shutdown(self):

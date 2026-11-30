@@ -82,6 +82,7 @@ export interface BranchEvent {
   branch_id: string;
   seq: number;
   command_type:
+    | "approve_run"
     | "add_note"
     | "attach_artifact"
     | "open_wet_breakpoint"
@@ -124,6 +125,12 @@ export interface ArtifactItem {
   text_diff?: TextDiffBlock | null;
   comparison_table?: TableDiffData | null;
   provenance: {
+    metrics?: Record<string, Metric>;
+    tier?: string;
+    level?: string;
+    workflow?: string;
+    dataset_digest?: string;
+    source_locators?: string[];
     script?: string;
     dataset_sha256?: string;
     environment?: string;
@@ -265,4 +272,43 @@ export interface SourceEntry {
   locator: string;
   summary: string;
   sha256?: string;
+}
+
+export interface Metric {
+  value: number;
+  unit: string;
+  ci_lo: number | null;
+  ci_hi: number | null;
+  source_artifact_sha256: string;
+  locator: string;
+}
+
+export interface VaultDataset {
+  dataset_digest: string;
+  filename: string;
+  size_bytes: number;
+  created_at: string;
+  blind_profile: {
+    n_donors: number; count_domain: string; format: string; batch_confounded: boolean;
+    rank_deficient: boolean; blind_token: string; target_reads: number;
+  };
+}
+
+export type RegistryGroup = "in_development" | "routable" | "retired_or_probation";
+export type Registry = Record<RegistryGroup, { card_id: string; slot: string; status: string; scope: string[] }[]>
+  & { registry_epoch: number };
+export type RunAction = "approve" | "reject" | "cancel";
+export interface LiveRun {
+  run_id: string;
+  branch_id: string;
+  state: "QUEUED" | "RUNNING" | "SEALED" | "AWAITING_DECISION" | "CANCELLED" | "REJECTED" | "COMMITTED" | "FAILED" | "STALE";
+  events: { seq: number; state: string; step_name: string }[];
+  diagnostic_pack: { excerpt: string; exit_code: number } | null;
+  decision_bundle: {
+    bundle_sha256: string; five_way_state: string; tier: string; level: string;
+    exposure_count: number; metrics: Record<string, Metric>;
+    sentinel_witness: Record<string, { failures: string[]; negative_control_ok: boolean }>;
+    cohort_lineage: string; hypothesis_family: string;
+  } | null;
+  snapshot?: BranchSnapshot;
 }

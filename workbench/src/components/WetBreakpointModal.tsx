@@ -3,6 +3,7 @@ import { FlaskConical, ShieldAlert, X } from "lucide-react";
 import { BioJudgment, RunOutcome, TechQC, WetBreakpoint } from "../types/v15";
 
 interface Props {
+  live?: boolean;
   breakpoint: WetBreakpoint | null;
   onClose: () => void;
   onSubmitReadout: (payload: {
@@ -15,15 +16,15 @@ interface Props {
   }) => void;
 }
 
-export function WetBreakpointModal({ breakpoint, onClose, onSubmitReadout }: Props) {
+export function WetBreakpointModal({ breakpoint, live = false, onClose, onSubmitReadout }: Props) {
   const [summary, setSummary] = useState(
-    "导师补充：IF 观察到 D1 拔牙窝早期纤维网，但未排除血凝块纤维蛋白与局部膜覆盖下成纤维污染；anti-Ly6G 中性粒清除实验待补同型对照计数。"
+    live ? "" : "导师补充：IF 观察到 D1 拔牙窝早期纤维网，但未排除血凝块纤维蛋白与局部膜覆盖下成纤维污染；anti-Ly6G 中性粒清除实验待补同型对照计数。"
   );
   const [runOutcome, setRunOutcome] = useState<RunOutcome>("completed");
-  const [techQc, setTechQc] = useState<TechQC>("fail");
+  const [techQc, setTechQc] = useState<TechQC>(live ? "inconclusive" : "fail");
   const [bioJudgment, setBioJudgment] = useState<BioJudgment>("uninterpretable");
   const [notes, setNotes] = useState(
-    "对照缺失导致当前 IF 染色不可解释生物学胶原来源，仅记录技术 QC 失败而不证伪髓系暂态基质机制。"
+    live ? "" : "对照缺失导致当前 IF 染色不可解释生物学胶原来源，仅记录技术 QC 失败而不证伪髓系暂态基质机制。"
   );
 
   if (!breakpoint) return null;

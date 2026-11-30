@@ -42,11 +42,11 @@ def _reserved(part):
 
 
 def assert_safe_write_path(target, allowed_root):
-    path = guarded_path(target, allowed_root)
+    path = Path(target).absolute()
     for mount in MOUNTS:
         if PureWindowsPath(path).is_relative_to(PureWindowsPath(mount)):
             raise PathViolation(f"Read-only mount: {mount}")
-    return path
+    return guarded_path(target, allowed_root)
 
 
 @dataclass
@@ -60,6 +60,9 @@ class ResearchOSConfig:
     l3_secret: str | None = field(default=None, repr=False)
     workspace_db_path: Path | None = None
     blobs_dir: Path | None = None
+    inputs_vault_dir: Path | None = None
+    run_spool_dir: Path | None = None
+    allowed_ingest_roots: tuple[Path, ...] | None = None
 
     def __post_init__(self):
         def setting(name, default):
@@ -71,11 +74,26 @@ class ResearchOSConfig:
         self.worktrees_dir = setting("worktrees_dir", self.data_dir / "worktrees")
         self.workspace_db_path = setting("workspace_db_path", self.data_dir / "workspace.sqlite")
         self.blobs_dir = setting("blobs_dir", self.data_dir / "blobs")
+        self.inputs_vault_dir = setting("inputs_vault_dir", self.data_dir / "inputs_vault")
+        self.run_spool_dir = setting("run_spool_dir", self.data_dir / "run_spool")
         self.cortex_dir = setting("cortex_dir", MOUNTS[0])
         self.knowledge_hub_dir = setting("knowledge_hub_dir", MOUNTS[1])
         if self.l3_secret is None:
             self.l3_secret = os.getenv("RESEARCHOS_L3_SECRET")
-        storage = (self.repo_dir, self.db_path, self.worktrees_dir, self.workspace_db_path, self.blobs_dir)
+        if self.allowed_ingest_roots is None:
+            raw_roots = os.getenv("RESEARCHOS_ALLOWED_INGEST_ROOTS", "").strip()
+            candidates = ([Path(p) for p in raw_roots.split(os.pathsep) if p.strip()] if raw_roots else
+                          [_REPO_ROOT, self.data_dir.parent])
+            seen_roots = []
+            for r in candidates:
+                rp = Path(r).absolute()
+                if rp not in seen_roots:
+                    seen_roots.append(rp)
+            self.allowed_ingest_roots = tuple(seen_roots)
+        else:
+            self.allowed_ingest_roots = tuple(Path(r).absolute() for r in self.allowed_ingest_roots)
+        storage = (self.repo_dir, self.db_path, self.worktrees_dir, self.workspace_db_path,
+                   self.blobs_dir, self.inputs_vault_dir, self.run_spool_dir)
         sidecars = tuple(Path(str(db) + suffix) for db in (self.db_path, self.workspace_db_path)
                          for suffix in ("-shm", "-wal", "-journal"))
         for path in (*storage, *sidecars):
@@ -87,3 +105,24 @@ class ResearchOSConfig:
         if any(a.is_relative_to(b) for i, a in enumerate(locations)
                for j, b in enumerate(locations) if i != j):
             raise PathViolation("Storage locations overlap")
+
+    def authorize_ingest_path(self, source_path) -> Path:
+        checked = matched_root = None
+        for root in self.allowed_ingest_roots:
+            try:
+                checked = guarded_path(source_path, root)
+                matched_root = root
+                break
+            except PathViolation:
+                continue
+        if checked is None or matched_root is None:
+            raise PathViolation(f"Source path outside allowed_ingest_roots: {source_path}")
+        protected = (self.data_dir, self.repo_dir, self.worktrees_dir, self.blobs_dir,
+                     self.inputs_vault_dir, self.run_spool_dir)
+        if checked in (self.db_path, self.workspace_db_path) or any(checked.is_relative_to(p) for p in protected):
+            raise PathViolation(f"Cannot ingest internal ResearchOS storage path: {checked}")
+        blocked_segments = {".git", ".venv", "node_modules", ".ssh", ".codex", ".gemini", ".env"}
+        rel_parts = {part.lower() for part in checked.relative_to(matched_root).parts}
+        if rel_parts & blocked_segments:
+            raise PathViolation(f"Blocked sensitive segment in ingest path: {checked}")
+        return checked

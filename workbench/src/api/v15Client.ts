@@ -1,4 +1,4 @@
-import { BranchSnapshot, FaultSimulationMode } from "../types/v15";
+import { BranchSnapshot, FaultSimulationMode, LiveRun, Registry, RunAction, VaultDataset, ContradictionItem } from "../types/v15";
 
 const BASE_HEADERS = { "Content-Type": "application/json" };
 
@@ -9,8 +9,60 @@ export class V15ApiClient {
     this.baseUrl = baseUrl;
   }
 
+  private async json<T>(path: string, body?: unknown, key?: string): Promise<T> {
+    const res = await fetch(this.baseUrl + path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { ...BASE_HEADERS, ...(key ? { "Idempotency-Key": key } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(typeof result.detail === "string" ? result.detail : "请求失败 · " + res.status);
+    return result;
+  }
+
+  async ensureBranch(project: { project_id: string; title: string }, branch: {branch_id: string; title: string; parent_branch_id: string | null; forked_from_seq: number}) {
+    const catalog = await this.listProjects();
+    const found = catalog.projects.find(p => p.project_id === project.project_id);
+    if (!found) await this.json("/v15/projects", { project_id: project.project_id, title: project.title }, "ui-" + project.project_id);
+    if (!found?.branches.some(b => b.branch_id === branch.branch_id)) {
+      const fork = branch.branch_id.startsWith("br_chat_") && found?.branches.some(b => b.branch_id === branch.parent_branch_id)
+        ? {parent_branch_id: branch.parent_branch_id, forked_from_seq: branch.forked_from_seq} : {};
+      await this.json("/v15/projects/" + project.project_id + "/branches",
+        { branch_id: branch.branch_id, title: branch.title, ...fork }, "ui-" + branch.branch_id);
+    }
+    return this.getSnapshot(branch.branch_id);
+  }
+
+  ingestVault(body: {preset_id?: string; source_path?: string; filename?: string; content_text?: string}) {
+    return this.json<VaultDataset>("/v15/vault/ingest", body);
+  }
+  listVault() { return this.json<{ datasets: VaultDataset[] }>("/v15/vault"); }
+  listRegistryCards() { return this.json<Registry>("/v15/registry/cards"); }
+  startRun(branch: string, body: {request_id: string; base_seq: number; dataset_digest: string; query?: string; workflow?: string; tier_floor: string}) {
+    return this.json<LiveRun>("/v15/branches/" + branch + "/runs", body);
+  }
+  getRun(id: string) { return this.json<LiveRun>("/v15/runs/" + id); }
+  streamRunEvents(id: string, after: number, callback: (e: LiveRun["events"][number]) => void, error: () => void) {
+    const stream = new EventSource(this.baseUrl + "/v15/runs/" + id + "/stream?after=" + after);
+    stream.addEventListener("run_event", e => callback(JSON.parse(e.data)));
+    stream.onerror = () => { stream.close(); error(); };
+    return () => stream.close();
+  }
+  submitRunDecision(id: string, action: RunAction, bundle?: string) {
+    return this.json<LiveRun>("/v15/runs/" + id + "/decision", {
+      request_id: action + "-" + id, action, bundle_sha256: bundle,
+    });
+  }
+  triggerRedTeam(branch: string) {
+    return this.json<{contradictions: ContradictionItem[]; snapshot: BranchSnapshot}>("/v15/branches/" + branch + "/red-team", {});
+  }
+  getExposure(cohort: string, family: string) {
+    return this.json<{count: number; multiple_testing_warning: boolean}>("/v15/exposure?" +
+      new URLSearchParams({cohort_lineage: cohort, hypothesis_family: family}));
+  }
+
   async checkHealth(): Promise<{ status: string; indexed_commit?: string }> {
-    const res = await fetch(`${this.baseUrl}/health`);
+    const res = await fetch(`${this.baseUrl}/health`, { signal: AbortSignal.timeout(3000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }

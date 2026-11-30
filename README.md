@@ -50,8 +50,9 @@ flowchart TB
 | 阶段 | 模块内容 | 当前状态 | 说明 |
 | :--- | :--- | :--- | :--- |
 | **Phase 0** | v1.0 不可变账本内核与契约审计 | **已完成并冻结** | Git detached-HEAD 双引用事务、L1/L2/L3 审批、Epistemic Makefile、Windows Job Object 隔离 |
-| **Phase 1** | v1.5 工作空间后端 + `workbench` 原型 | **已完成并验收** | `workspace.sqlite`、Blobs、乐观锁与崩溃恢复（54/54 pytest 通过）、双课题 Demo 工作台 |
-| **Phase 2** | 真实多模型 Agent 编排与 Tool Use | **待开发（核心协作区）** | 目前前端对话由规则占位引擎响应，待接入 Planner +生信/医学工具执行闭环 |
+| **Phase 1** | v1.5 工作空间后端 + `workbench` 原型 | **已完成并验收** | `workspace.sqlite`、Blobs、乐观锁与崩溃恢复（73/73 pytest 通过）、双课题 Demo 工作台 |
+| **Phase 2A** | v3.0 编排内核、不可变 `inputs_vault` 与活体执行闭环 | **已完成并验收** | 双层 `TaskDAG`、四层自清洁记忆、正负双盲哨兵、双轨沙盒、`/v15` 实时运行流与红队盲审（73/73 pytest 通过） |
+| **Phase 2B** | 自进化方法卡盲测台与多模型外部编排扩展 | **核心共建推进中** | 离线 Distiller、独立 Steward 私测 Hold-Out 配对评测、毕设消融实验与外部 LLM 适配器 |
 | **Phase 3** | 自动化 L2 红队 Critic 与评测基准 | **待开发（核心协作区）** | 自动混杂审查、阴性对照挑战、医学 Agent 防幻觉 Benchmark 与消融实验 |
 | **Phase 4** | 开放式医学 Skill / MCP 插件规范 | **待开发（核心协作区）** | 用开源可扩展的医学/医工能力注册表替代本地私有依赖 |
 
@@ -68,9 +69,10 @@ flowchart TB
 | [docs/03_API_CONTRACT_V15.md](docs/03_API_CONTRACT_V15.md) | v1.5 Workspace API 冻结契约（分支、事件流、断点、三轴 QC、跨库对账） |
 | [docs/04_STAGE0_CONTRACT_AUDIT.md](docs/04_STAGE0_CONTRACT_AUDIT.md) | v1.0 核心不变量边界审计报告 |
 | [docs/05_ROADMAP_AND_COLLABORATION.md](docs/05_ROADMAP_AND_COLLABORATION.md) | 架构演进路线图与合作开发指南（含 Agent 接入点） |
+| [docs/06_MASTER_ARCHITECTURE_BLUEPRINT_V3.md](docs/06_MASTER_ARCHITECTURE_BLUEPRINT_V3.md) | **v3.0 正式启动建造总纲（TaskDAG、四层记忆、方法路由、VR-Evo 自演化与仿真验收全规范）** |
 | [schemas/](schemas/) | `proposal`、`claim_card`、`approval_token`、`run_receipt` 四个 JSON Schema |
 | [researchos/](researchos/) | 后端引擎源码（`researchd` 服务、Git 账本、`workspace_db`、MCP、Windows 沙盒执行器） |
-| [tests/](tests/) | 全套后端单元测试、竞态与崩溃恢复测试（54 个用例） |
+| [tests/](tests/) | 全套后端单元测试、竞态与崩溃恢复测试（73 个用例） |
 | [workbench/](workbench/) | 前端交互工作台（内含 2 个基于公开数据集的脱敏科研 Demo 模板） |
 | [scripts/start_workbench.cmd](scripts/start_workbench.cmd) | Windows 双击一键启动工作台脚本 |
 

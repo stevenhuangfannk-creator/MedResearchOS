@@ -13,6 +13,7 @@ from .daemon import ResearchDaemon
 from .mcp_server import create_mcp
 from .store import ApprovalError, StaleBaseError
 from .v15_routes import workspace_router
+from .v3_routes import v3_router
 from .workspace_db import WorkspaceError
 
 
@@ -62,8 +63,10 @@ def create_app(daemon=None):
     app = FastAPI(title="researchd", lifespan=lifespan)
     app.state.daemon, app.state.mcp = d, mcp
     app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
-                       allow_methods=["GET", "POST"], allow_headers=["Idempotency-Key", "Content-Type"])
+                       allow_methods=["GET", "POST"], allow_headers=["Idempotency-Key", "Content-Type",
+                                                                    "Last-Event-ID", "X-ResearchOS-L3"])
     app.include_router(workspace_router(d))
+    app.include_router(v3_router(d))
 
     @app.exception_handler(WorkspaceError)
     async def workspace_error(request, exc):

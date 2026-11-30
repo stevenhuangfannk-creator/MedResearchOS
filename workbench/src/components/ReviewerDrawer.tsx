@@ -1,13 +1,20 @@
+import { useState } from "react";
 import { FileWarning, Lock, ShieldCheck, X } from "lucide-react";
 import { ContradictionItem } from "../types/v15";
 
 interface Props {
+  results?: ContradictionItem[] | null;
   contradiction: ContradictionItem | null;
   onClose: () => void;
   onResolve: (id: string, resolution: "accepted_scope_limit" | "kept_open") => void;
 }
 
-export function ReviewerDrawer({ contradiction, onClose, onResolve }: Props) {
+export function ReviewerDrawer({ contradiction: selected, results, onClose, onResolve }: Props) {
+  const [index, setIndex] = useState(0);
+  const contradiction = results ? results[Math.min(index, results.length-1)] : selected;
+  if (results?.length === 0) return <div className="drawer-backdrop" role="dialog" aria-modal="true"><div className="drawer-panel">
+    <h2>独立红队盲审</h2><p>当前分支未检出新的统计或数值矛盾。</p>
+    <button className="btn-subtle" onClick={onClose}>关闭</button></div></div>;
   if (!contradiction) return null;
 
   return (
@@ -29,6 +36,7 @@ export function ReviewerDrawer({ contradiction, onClose, onResolve }: Props) {
           </button>
         </div>
 
+        {results && results.length > 1 && <div className="subtabs">{results.map((r,i) => <button className="subtab" key={r.contradiction_id} onClick={() => setIndex(i)}>{r.title}</button>)}</div>}
         <div className="isolation-banner">
           <Lock size={14} />
           <span>
@@ -100,7 +108,7 @@ export function ReviewerDrawer({ contradiction, onClose, onResolve }: Props) {
             }}
           >
             <ShieldCheck size={15} />
-            采纳限定条件（标注“未配对孤立亚基”）
+            采纳限定条件
           </button>
         </div>
       </div>

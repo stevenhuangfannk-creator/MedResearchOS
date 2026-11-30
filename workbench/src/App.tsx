@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import { generateGroundedAgentReply } from "./agent/researchAgentResponder";
 import { applyFaultSimulation, V15ApiClient } from "./api/v15Client";
+import { useLiveWorkbench } from "./api/useLiveWorkbench";
+import { BindDataset, LiveRunStrip, RegistrySection } from "./components/LiveRun";
 import { ArtifactInspector } from "./components/ArtifactInspector";
 import { PrepareProposalModal } from "./components/PrepareProposalModal";
 import { ReviewerDrawer } from "./components/ReviewerDrawer";
@@ -90,8 +92,7 @@ export function App() {
 
   const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
   const [faultMode, setFaultMode] = useState<FaultSimulationMode>("normal");
-  const [liveMode, setLiveMode] = useState<boolean>(false);
-  const [liveStatus, setLiveStatus] = useState<string>("本地实测数据推理模式");
+  const [reviewResults, setReviewResults] = useState<ContradictionItem[] | null>(null);
 
   const [sourcesOpen, setSourcesOpen] = useState<boolean>(false);
   const [systemModalOpen, setSystemModalOpen] = useState<boolean>(false);
@@ -126,11 +127,33 @@ export function App() {
     window.setTimeout(() => setToast(null), 4000);
   };
 
-  const baseSnapshot = branches[activeBranchId] || Object.values(branches)[0];
-  const snapshot = useMemo(
-    () => applyFaultSimulation(baseSnapshot, faultMode),
-    [baseSnapshot, faultMode]
-  );
+  const localSnapshot = branches[activeBranchId] || Object.values(branches)[0];
+  const live = useLiveWorkbench(api, localSnapshot);
+  const liveMode = live.online;
+  const liveStatus = liveMode ? "已连本地 researchd · v3 内核在线" : "离线 · 本地课题演示";
+  const baseSnapshot = live.snapshot ?? localSnapshot;
+  const snapshot = liveMode ? live.snapshot ?? {
+    ...localSnapshot, seq: 0, messages: [], artifacts: [], qc_assessments: [], wet_breakpoints: [],
+    contradictions: [], claim_refs: [], events: [], proposal_links: []
+  } : applyFaultSimulation(baseSnapshot, faultMode);
+  const pendingRun = live.run && ["RUNNING","QUEUED","SEALED","AWAITING_DECISION"].includes(live.run.state);
+  const submitLiveCommand = async (name: string, payload: Record<string, unknown>, seq = snapshot.seq) => {
+    const result = await api.sendCommand(activeBranchId, {command_type: name, expected_seq: seq, payload}, crypto.randomUUID());
+    live.setRaw(result.snapshot);
+    return result.seq as number;
+  };
+  const audit = () => {
+    if (!liveMode) {
+      setReviewResults(snapshot.contradictions.filter(c => c.status === "open"));
+      return;
+    }
+    if (!live.ready) return;
+    void live.act(async () => {
+      const result = await api.triggerRedTeam(activeBranchId);
+      live.setRaw(result.snapshot);
+      setReviewResults(result.contradictions.filter(c => c.status === "open"));
+    });
+  };
 
   const selectedArtifact = useMemo(() => {
     if (snapshot.artifacts.length === 0) return null;
@@ -138,6 +161,13 @@ export function App() {
       snapshot.artifacts.find((a) => a.artifact_id === selectedArtifactId) || snapshot.artifacts[0]
     );
   }, [snapshot, selectedArtifactId]);
+
+  useEffect(() => {
+    if (liveMode && live.run?.state === "COMMITTED") {
+      setSelectedArtifactId("art_" + live.run.run_id);
+      setRightOpen(true);
+    }
+  }, [liveMode, live.run?.state, live.run?.run_id]);
 
   const handleSelectProject = (projectId: string) => {
     setActiveProjectId(projectId);
@@ -192,27 +222,17 @@ export function App() {
     notify(`已在「${baseSnapshot.project.short_title}」下新建独立研究对话（不触发 Git 分支变动）。`);
   };
 
-  const handleToggleLive = async () => {
-    if (liveMode) {
-      setLiveMode(false);
-      setLiveStatus("本地实测数据推理模式");
-      return;
-    }
-    try {
-      const health = await api.checkHealth();
-      setLiveMode(true);
-      setLiveStatus(`已连本地 researchd (${health.indexed_commit?.slice(0, 7) || "ok"})`);
-      notify("已连通本地 researchd (127.0.0.1:8765)。");
-    } catch {
-      setLiveMode(false);
-      setLiveStatus("本地实测数据推理模式（未检测到 8765 端口）");
-      notify("本地 researchd (127.0.0.1:8765) 未启动，继续使用课题实测数据推理模式。");
-    }
-  };
+  const handleToggleLive = live.toggle;
 
   const handleSendMessage = (overrideText?: string) => {
     const text = (overrideText ?? promptInput).trim();
     if (!text) return;
+    if (liveMode) {
+      if (live.ready && !live.busy && !pendingRun) {
+        void live.start(text).then(started => { if (started) setPromptInput(""); });
+      }
+      return;
+    }
     const nowIso = new Date().toISOString();
     const userMsg = {
       id: `msg_u_${Date.now().toString(36)}`,
@@ -292,6 +312,14 @@ export function App() {
     bio_judgment: "supports" | "refutes" | "uninterpretable";
     notes: string;
   }) => {
+    if (liveMode) {
+      void live.act(async () => {
+        const seq = await submitLiveCommand("record_readout", {breakpoint_id: data.breakpoint_id, summary: data.summary});
+        await submitLiveCommand("record_qc_assessment", {target_ref: data.breakpoint_id,
+          run_outcome: data.run_outcome, tech_qc: data.tech_qc, bio_judgment: data.bio_judgment, notes: data.notes}, seq);
+      });
+      return;
+    }
     const nowIso = new Date().toISOString();
     const nextSeq = baseSnapshot.seq + 1;
     const qcId = `qc_${Date.now().toString(36)}`;
@@ -350,6 +378,14 @@ export function App() {
     id: string,
     resolution: "accepted_scope_limit" | "kept_open"
   ) => {
+    if (liveMode && resolution === "accepted_scope_limit") {
+      const c = snapshot.contradictions.find(x => x.contradiction_id === id);
+      if (c) void live.act(async () => { await submitLiveCommand("record_contradiction", {
+        contradiction_id: id, title: c.title, worker_claim: c.worker_claim, reviewer_objection: c.reviewer_objection,
+        evidence_locators: c.evidence_locators, status: "resolved"
+      }); });
+      return;
+    }
     if (resolution === "kept_open") {
       notify("已保留矛盾项并固定到交接包，后续对话会自动带上这条约束。");
       return;
@@ -424,6 +460,8 @@ export function App() {
   };
 
   const handleAdoptClaimUpdate = (claimId: string, newRevId: string) => {
+    if (liveMode) { void live.act(async () => { await submitLiveCommand("adopt_claim_update",
+      {claim_id: claimId, new_rev_id: newRevId}); }); return; }
     setBranches((prev) => {
       const cur = prev[baseSnapshot.branch.branch_id];
       return {
@@ -443,6 +481,8 @@ export function App() {
   };
 
   const handleReconcile = (link: ProposalLink, action: "attach" | "cancel") => {
+    if (liveMode) { void live.act(async () => { await submitLiveCommand("reconcile_proposal",
+      {link_id: link.link_id, action, v1_proposal_id: link.v1_proposal_id}); }); return; }
     setFaultMode("normal");
     notify(
       action === "attach"
@@ -460,7 +500,7 @@ export function App() {
         <div className="sidebar-brand">
           <div className="brand-mark">
             <Sparkles size={16} />
-            <span>MedResearchOS</span>
+            <span>ResearchOS</span>
           </div>
           <button
             type="button"
@@ -561,6 +601,7 @@ export function App() {
           </div>
 
           <div className="center-slim-right">
+            {liveMode && live.exposureCount >= 3 && <span className="exposure-pill">Loop B 探索 #{live.exposureCount} · 多重检验提醒</span>}
             {latestQc && (
               <QCAxisBadges
                 runOutcome={latestQc.run_outcome}
@@ -604,7 +645,7 @@ export function App() {
               </div>
             )}
 
-            {snapshot.messages.length === 0 ? (
+            {liveMode && !live.ready ? <p className="serif-prose">正在连接课题分支…</p> : snapshot.messages.length === 0 && !(liveMode && live.run) ? (
               <div className="empty-claude-hero">
                 <div className="claude-emblem">
                   <Sparkles size={22} />
@@ -614,6 +655,8 @@ export function App() {
                   你可以直接粘贴文献发现、湿实验观察或质疑某个统计结论。草稿探讨完全隔离，只有你正式签批后才会入账。
                 </p>
                 <div className="starter-grid">
+                  {liveMode && <button type="button" className="starter-card" disabled={live.busy}
+                    onClick={() => void live.start("运行本课题试点")}>运行本课题试点</button>}
                   {snapshot.starter_prompts.map((p) => (
                     <button
                       key={p}
@@ -735,6 +778,7 @@ export function App() {
               })
             )}
 
+            {liveMode && <LiveRunStrip live={live}/>}
             {/* Open Wet Breakpoint / Contradiction soft callout at end of thread */}
             {snapshot.wet_breakpoints.some((w) => w.status === "open") && (
               <div className="soft-thread-card soft-wet">
@@ -770,6 +814,8 @@ export function App() {
               handleSendMessage();
             }}
           >
+            {live.error && <p role="status" className="system-sub">{live.error}
+              {liveMode && pendingRun && <button type="button" className="btn-subtle btn-sm" onClick={live.resubscribe}>重新订阅</button>}</p>}
             {citedLocators.length > 0 && (
               <div className="composer-cites">
                 {citedLocators.map((loc) => (
@@ -795,6 +841,8 @@ export function App() {
 
             <div className="composer-bottom">
               <div className="composer-tools">
+                {liveMode && <BindDataset live={live}/>}
+                {liveMode && !pendingRun && <button className="composer-tool-btn" type="button" disabled={!live.ready || live.busy} onClick={() => void live.start(promptInput.trim() || "运行本课题试点")}>运行试点</button>}
                 <button
                   type="button"
                   className="composer-tool-btn"
@@ -812,7 +860,7 @@ export function App() {
               <button
                 type="submit"
                 className="send-terracotta-btn"
-                disabled={!promptInput.trim()}
+                disabled={!promptInput.trim() || (liveMode && (!live.ready || live.busy || !!pendingRun))}
                 aria-label="发送研究消息"
               >
                 <ArrowUp size={16} />
@@ -827,6 +875,8 @@ export function App() {
         <ArtifactInspector
           snapshot={snapshot}
           selectedArtifact={selectedArtifact}
+          onAudit={audit}
+          liveMode={liveMode}
           onSelectArtifact={(id) => setSelectedArtifactId(id)}
           onClosePanel={() => setRightOpen(false)}
           onPrepareProposal={(artifact, kind) => setProposalDraft({ artifact, kind })}
@@ -890,6 +940,7 @@ export function App() {
               </div>
             </div>
 
+            <RegistrySection live={live}/>
             <div className="system-section">
               <strong>异常边界演练模式（演示用，随时还原「正常实况」）</strong>
               <div className="simulator-strip">
@@ -899,6 +950,7 @@ export function App() {
                     type="button"
                     className={`sim-pill ${faultMode === m.id ? "active" : ""}`}
                     onClick={() => {
+                      if (liveMode && m.id !== "normal") void live.toggle();
                       setFaultMode(m.id);
                       setSystemModalOpen(false);
                     }}
@@ -927,12 +979,15 @@ export function App() {
       />
 
       <ReviewerDrawer
+        results={reviewResults}
         contradiction={activeContradiction}
-        onClose={() => setActiveContradiction(null)}
+        onClose={() => { setActiveContradiction(null); setReviewResults(null); }}
         onResolve={handleResolveContradiction}
       />
 
       <WetBreakpointModal
+        key={String(liveMode) + activeBreakpoint?.breakpoint_id}
+        live={liveMode}
         breakpoint={activeBreakpoint}
         onClose={() => setActiveBreakpoint(null)}
         onSubmitReadout={handleWetReadoutSubmit}
